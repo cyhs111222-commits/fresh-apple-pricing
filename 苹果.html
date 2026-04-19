@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>正大集团 - 丑果智能分级与定价决策中台</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS for Excel Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: '#00A65A',
+                        brandLight: '#E8F5E9',
+                        brandHover: '#008d4c',
+                        surface: '#F8FAFC',
+                        card: '#FFFFFF',
+                        textMain: '#1E293B',
+                        textMuted: '#64748B'
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+                        'inner-soft': 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.02)'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #F8FAFC; color: #1E293B; }
+        
+        .academic-card { 
+            background: #FFFFFF; 
+            border: 1px solid #E2E8F0; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03); 
+            transition: all 0.3s ease;
+        }
+        
+        /* 隐藏非激活标签页 */
+        .tab-content { display: none; opacity: 0; transition: opacity 0.3s ease-in-out; }
+        .tab-content.active { display: block; opacity: 1; }
+
+        /* 四相正交图片展示区 */
+        .quad-view {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 4px;
+            width: 100%;
+            height: 100%;
+            padding: 4px;
+            background-color: #0F172A;
+            border-radius: 0.5rem;
+        }
+        .quad-img-container {
+            position: relative;
+            background-color: #1E293B;
+            border-radius: 4px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .quad-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.3; /* 初始暗淡 */
+            transition: all 0.5s ease;
+        }
+        .quad-label {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            background: rgba(0,0,0,0.6);
+            color: #00A65A;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 2px;
+            font-family: monospace;
+            z-index: 10;
+        }
+        /* 扫描动画 */
+        .scanner-line {
+            position: absolute; top: 0; left: 0; width: 100%; height: 3px;
+            background: #00A65A;
+            box-shadow: 0 0 10px #00A65A, 0 0 20px #00A65A;
+            opacity: 0; z-index: 20;
+        }
+        .scanning .scanner-line { animation: scanAnim 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite; opacity: 1; }
+        @keyframes scanAnim {
+            0% { top: 0%; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #F1F5F9; }
+        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden text-textMain antialiased">
+
+    <!-- 侧边栏 -->
+    <aside class="w-64 bg-white border-r border-gray-200 flex flex-col transition-all duration-300 z-30 shadow-sm">
+        <div class="h-20 flex items-center px-8 border-b border-gray-100">
+            <div class="w-8 h-8 rounded bg-brand flex items-center justify-center mr-3 shadow-md">
+                <i class="fa-solid fa-leaf text-white text-lg"></i>
+            </div>
+            <div>
+                <span class="text-xl font-bold tracking-tight text-gray-900 block leading-tight">XG-Vision</span>
+                <span class="text-[10px] text-brand font-semibold tracking-wider uppercase">正大生鲜决策大脑</span>
+            </div>
+        </div>
+        
+        <div class="p-5 text-xs font-bold text-gray-400 uppercase tracking-widest mt-2">系统模块</div>
+        <nav class="flex-1 px-4 space-y-1.5">
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="w-full flex items-center px-4 py-3 text-textMuted hover:bg-gray-50 hover:text-gray-900 rounded-lg border-l-4 border-transparent transition-all text-left font-medium">
+                <i class="fa-solid fa-chart-pie w-6"></i>
+                <span>1. 主控数据大屏</span>
+            </button>
+            <button onclick="switchTab('databoard')" id="nav-databoard" class="w-full flex items-center px-4 py-3 text-textMuted hover:bg-gray-50 hover:text-gray-900 rounded-lg border-l-4 border-transparent transition-all text-left font-medium">
+                <i class="fa-solid fa-table-list w-6"></i>
+                <span>2. 检测明细矩阵</span>
+            </button>
+            <button onclick="switchTab('model')" id="nav-model" class="w-full flex items-center px-4 py-3 bg-brandLight text-brand rounded-lg border-l-4 border-brand font-semibold transition-all text-left">
+                <i class="fa-solid fa-microchip w-6"></i>
+                <span>3. 算法定价中台</span>
+            </button>
+        </nav>
+        
+        <div class="p-5 border-t border-gray-100 bg-gray-50">
+            <div class="flex items-center">
+                <img src="https://ui-avatars.com/api/?name=Admin&background=00A65A&color=fff" alt="User" class="w-9 h-9 rounded-full border-2 border-white shadow-sm">
+                <div class="ml-3">
+                    <p class="text-sm font-bold text-gray-800">超级管理员</p>
+                    <p class="text-xs text-gray-500 font-medium">专家演示模式</p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 flex flex-col bg-surface overflow-y-auto relative h-full">
+        <!-- 顶栏 -->
+        <header class="h-20 bg-white flex items-center justify-between px-10 sticky top-0 z-20 flex-shrink-0 shadow-sm border-b border-gray-100">
+            <div>
+                <h1 class="text-2xl font-extrabold text-gray-800 tracking-tight" id="page-title">多模态非线性定价算法中台</h1>
+                <p class="text-sm text-gray-500 font-medium mt-0.5" id="page-subtitle">人工触发单次检测演示模式</p>
+            </div>
+            <div class="flex items-center space-x-6 text-gray-500">
+                <div class="flex items-center bg-gray-100 px-4 py-1.5 rounded-full border border-gray-200">
+                    <div class="w-2 h-2 rounded-full bg-yellow-500 mr-2"></div>
+                    <span class="text-sm font-semibold text-gray-700">演示待机中</span>
+                </div>
+                <div class="flex items-center font-mono font-medium"><i class="fa-regular fa-clock mr-2"></i><span id="clock">12:00:00</span></div>
+            </div>
+        </header>
+
+        <div class="p-10 flex-1 overflow-y-auto">
+            
+            <!-- ==================== 1. 主控面板 (Dashboard) ==================== -->
+            <div id="tab-dashboard" class="tab-content space-y-8">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+                    <div class="academic-card p-6 border-t-4 border-t-blue-500">
+                        <p class="text-gray-500 text-sm font-semibold">历史样本总量</p>
+                        <h3 id="dash-total" class="text-4xl font-black text-gray-800 mt-2">0</h3>
+                    </div>
+                    <div class="academic-card p-6 border-t-4 border-t-brand">
+                        <p class="text-gray-500 text-sm font-semibold">A级 (引流好果)</p>
+                        <h3 id="dash-a" class="text-4xl font-black text-brand mt-2">0</h3>
+                    </div>
+                    <div class="academic-card p-6 border-t-4 border-t-yellow-400">
+                        <p class="text-gray-500 text-sm font-semibold">B级 (盲盒营销)</p>
+                        <h3 id="dash-b" class="text-4xl font-black text-yellow-500 mt-2">0</h3>
+                    </div>
+                    <div class="academic-card p-6 border-t-4 border-t-red-500">
+                        <p class="text-gray-500 text-sm font-semibold">C级 (拦截拒收)</p>
+                        <h3 id="dash-c" class="text-4xl font-black text-red-500 mt-2">0</h3>
+                    </div>
+                    <div class="academic-card p-6 border-t-4 border-t-purple-500">
+                        <p class="text-gray-500 text-sm font-semibold">平均丑陋均值 (UI)</p>
+                        <h3 id="dash-avg-ui" class="text-4xl font-black text-purple-600 mt-2">0.00</h3>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="academic-card p-8">
+                        <h2 class="text-lg font-bold text-gray-800 mb-6 flex items-center"><i class="fa-solid fa-chart-pie mr-2 text-gray-400"></i>果品质量分布</h2>
+                        <div class="h-72 relative"><canvas id="qualityChart"></canvas></div>
+                    </div>
+                    <div class="academic-card p-8">
+                        <h2 class="text-lg font-bold text-gray-800 mb-6 flex items-center"><i class="fa-solid fa-chart-line mr-2 text-gray-400"></i>近期 UI 波动趋势</h2>
+                        <div class="h-72 relative"><canvas id="trendChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== 2. 检测看板 (Databoard) ==================== -->
+            <div id="tab-databoard" class="tab-content space-y-6">
+                <div class="academic-card p-8 flex flex-col h-[calc(100vh-14rem)]">
+                    <div class="flex justify-between items-center mb-6">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-800">详细检测数据归档</h2>
+                            <p class="text-sm text-gray-500 mt-1">初始已导入 100 份基础演示样本数据</p>
+                        </div>
+                        <div class="flex space-x-3">
+                            <button onclick="exportToExcel()" class="px-5 py-2 bg-brand text-white font-semibold rounded-lg hover:bg-brandHover transition-colors shadow-sm text-sm flex items-center">
+                                <i class="fa-solid fa-file-excel mr-2"></i> 导出报表 (Excel)
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex-1 overflow-auto rounded-lg border border-gray-200">
+                        <table class="w-full text-left text-sm text-gray-600">
+                            <thead class="text-xs text-gray-500 uppercase bg-gray-50 sticky top-0 z-10 border-b border-gray-200 font-bold">
+                                <tr>
+                                    <th class="px-6 py-4">样本流水号</th>
+                                    <th class="px-6 py-4">检测时间</th>
+                                    <th class="px-6 py-4">丑陋指数 (UI)</th>
+                                    <th class="px-6 py-4">形状缺陷 (Ds)</th>
+                                    <th class="px-6 py-4">色泽缺陷 (Dc)</th>
+                                    <th class="px-6 py-4">算法评级</th>
+                                    <th class="px-6 py-4">建议定价</th>
+                                </tr>
+                            </thead>
+                            <tbody id="data-table-body" class="divide-y divide-gray-100 bg-white">
+                                <!-- 动态生成 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== 3. 模型展示 (Model) ==================== -->
+            <!-- 默认激活此页 -->
+            <div id="tab-model" class="tab-content active space-y-8">
+                
+                <!-- 顶部控制台：手动触发区 -->
+                <div class="academic-card p-6 flex items-center justify-between bg-white border-l-4 border-brand">
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-800">模型演示控制台</h2>
+                        <p class="text-sm text-gray-500 mt-1">点击按钮触发单次图像捕获与 XGBoost 决策推演</p>
+                    </div>
+                    <button id="trigger-btn" onclick="triggerManualDetection()" class="px-8 py-3 bg-brand hover:bg-brandHover text-white font-bold rounded-lg transition-all shadow-md flex justify-center items-center text-base">
+                        <i class="fa-solid fa-camera mr-2"></i><span>启动单次视觉捕获与计算</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <!-- 左侧：视觉感知模块 (四相正交) -->
+                    <div class="academic-card lg:col-span-1 flex flex-col overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                            <h2 class="text-base font-bold text-gray-800"><i class="fa-solid fa-camera-rotate mr-2 text-gray-400"></i>四相正交图像收集</h2>
+                            <span class="px-2.5 py-1 bg-white text-[10px] font-bold text-brand uppercase rounded border border-brand/20">OpenCV 提取</span>
+                        </div>
+                        <div class="p-6 flex-1 flex flex-col items-center justify-center bg-white">
+                            <!-- 四相网格 -->
+                            <div class="w-full aspect-square quad-view shadow-inner-soft mb-4" id="quad-container">
+                                <!-- 0度 -->
+                                <div class="quad-img-container">
+                                    <span class="quad-label">0° 正视</span>
+                                    <img id="img-0" src="https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?auto=format&fit=crop&w=300&q=80" class="quad-img">
+                                </div>
+                                <!-- 90度 -->
+                                <div class="quad-img-container">
+                                    <span class="quad-label">90° 右视</span>
+                                    <img id="img-90" src="https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?auto=format&fit=crop&w=300&q=80" class="quad-img">
+                                </div>
+                                <!-- 180度 -->
+                                <div class="quad-img-container">
+                                    <span class="quad-label">180° 背视</span>
+                                    <img id="img-180" src="https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?auto=format&fit=crop&w=300&q=80" class="quad-img">
+                                </div>
+                                <!-- 270度 -->
+                                <div class="quad-img-container">
+                                    <span class="quad-label">270° 左视</span>
+                                    <img id="img-270" src="https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?auto=format&fit=crop&w=300&q=80" class="quad-img">
+                                </div>
+                                <div class="scanner-line" id="main-scanner"></div>
+                            </div>
+                            <!-- 视觉中间特征 -->
+                            <div class="w-full grid grid-cols-2 gap-4">
+                                <div class="bg-gray-50 p-3 rounded-lg border border-gray-100 text-center">
+                                    <p class="text-xs font-bold text-gray-500">提取形状缺陷 (Ds)</p>
+                                    <p id="ds-val" class="text-xl font-black text-gray-800 font-mono mt-1">--</p>
+                                </div>
+                                <div class="bg-gray-50 p-3 rounded-lg border border-gray-100 text-center">
+                                    <p class="text-xs font-bold text-gray-500">提取色泽缺陷 (Dc)</p>
+                                    <p id="dc-val" class="text-xl font-black text-gray-800 font-mono mt-1">--</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右侧：机器学习决策模块 -->
+                    <div class="academic-card lg:col-span-2 flex flex-col overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                            <h2 class="text-base font-bold text-gray-800"><i class="fa-solid fa-microchip mr-2 text-gray-400"></i>XGBoost 决策推导层</h2>
+                            <span class="text-xs text-gray-500 font-mono font-medium bg-white px-2 py-1 rounded border border-gray-200">基准价: 8.00 元/斤</span>
+                        </div>
+                        <div class="p-8 grid grid-cols-1 md:grid-cols-2 gap-10 h-full bg-white items-center">
+                            
+                            <!-- 第一步：合成 UI -->
+                            <div class="space-y-8 flex flex-col justify-center">
+                                <div>
+                                    <div class="flex justify-between mb-2">
+                                        <span class="text-sm font-bold text-gray-700">1. 合成丑陋指数 (UI_final)</span>
+                                        <span id="ui-val" class="text-2xl font-black text-gray-900 font-mono">0.000</span>
+                                    </div>
+                                    <div class="w-full bg-gray-100 rounded-full h-3.5 shadow-inner">
+                                        <div id="ui-bar" class="bg-gray-400 h-3.5 rounded-full transition-all duration-700" style="width: 0%"></div>
+                                    </div>
+                                    <div class="flex justify-between text-[11px] text-gray-400 font-bold mt-2">
+                                        <span>0.0</span>
+                                        <span class="text-red-400">τ1=0.3</span>
+                                        <span class="text-red-600">τ2=0.6</span>
+                                        <span>1.0</span>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <p class="text-sm font-bold text-gray-700 mb-3">2. 映射阶梯惩罚系数 (γ)</p>
+                                    <div class="flex space-x-3">
+                                        <span id="g-low" class="px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all">γ_low = 0.45</span>
+                                        <span id="g-high" class="px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all">γ_high = 0.85</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 第三步：输出定价 -->
+                            <div class="bg-surface rounded-2xl border border-gray-200 p-6 relative overflow-hidden flex flex-col justify-center items-center shadow-inner-soft h-full">
+                                <h3 class="text-gray-500 text-sm font-bold mb-4">3. 动态算力输出价格</h3>
+                                <div class="text-center mb-6 flex items-baseline justify-center">
+                                    <span id="final-price" class="text-6xl font-black text-gray-300 font-mono tracking-tighter">--</span>
+                                    <span class="text-gray-500 text-base ml-2 font-bold">元/斤</span>
+                                </div>
+
+                                <div class="w-full space-y-4 bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
+                                    <div id="res-level" class="text-lg font-black text-gray-400 pb-2 border-b border-gray-100">等待触发检测</div>
+                                    <div id="res-sop" class="text-sm text-gray-500 font-medium pt-1">
+                                        请点击左侧控制台按钮。
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 图表区：只记录当次手动测试结果 -->
+                <div class="academic-card p-8 hidden" id="chart-section">
+                    <div class="flex justify-between items-center mb-6">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-800">当前样本在 SHAP 模型中的落点验证</h2>
+                            <p class="text-sm text-gray-500 mt-1">展示 0.3 与 0.6 阈值处消费者效用的阶梯式坍塌效应</p>
+                        </div>
+                    </div>
+                    <div class="h-64 w-full">
+                        <canvas id="shapChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- 1. 时钟 ---
+        setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleTimeString('zh-CN', { hour12: false }); }, 1000);
+
+        // --- 2. 初始化 100 份基础数据 ---
+        let detectionData = [];
+        const basePrice = 8.0;
+
+        function generateInitialData() {
+            let now = new Date();
+            now.setHours(8, 0, 0); // 从早上8点开始模拟
+            
+            for(let i=1; i<=100; i++) {
+                let ui = 0;
+                const rand = Math.random();
+                if(rand < 0.6) ui = Math.random() * 0.3; // 60% 好果
+                else if(rand < 0.9) ui = 0.3 + Math.random() * 0.3; // 30% 中等
+                else ui = 0.6 + Math.random() * 0.4; // 10% 差果
+                
+                const ds = ui * (Math.random() * 0.4 + 0.3); 
+                const dc = ui - ds;
+                
+                let price = 0, level = '';
+                if (ui <= 0.3) { price = basePrice * (1 - 0.45 * ui); level = 'A级 (引流)'; }
+                else if (ui <= 0.6) { price = basePrice * (1 - 0.85 * ui); level = 'B级 (盲盒)'; }
+                else { price = 0; level = 'C级 (拒收)'; }
+
+                now.setMinutes(now.getMinutes() + Math.floor(Math.random() * 5)); // 随机间隔几分钟
+                
+                detectionData.push({
+                    id: `APL_${String(i).padStart(4, '0')}`,
+                    time: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`,
+                    ui: ui, ds: ds, dc: dc, level: level, price: price
+                });
+            }
+        }
+        
+        // --- 3. 页面切换逻辑 ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('nav button').forEach(btn => btn.className = 'w-full flex items-center px-4 py-3 text-textMuted hover:bg-gray-50 hover:text-gray-900 rounded-lg border-l-4 border-transparent transition-all text-left font-medium');
+
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+            document.getElementById(`nav-${tabId}`).className = 'w-full flex items-center px-4 py-3 bg-brandLight text-brand rounded-lg border-l-4 border-brand font-semibold transition-all text-left';
+
+            const titles = {
+                'dashboard': { title: '主控数据看板', sub: '基于 100 份初始样本的数据宏观统计' },
+                'databoard': { title: '检测明细归档矩阵', sub: '支持全量数据溯源与 Excel 导出验证' },
+                'model': { title: '多模态非线性定价算法中台', sub: '人工触发单次检测演示模式' }
+            };
+            document.getElementById('page-title').innerText = titles[tabId].title;
+            document.getElementById('page-subtitle').innerText = titles[tabId].sub;
+
+            if(tabId === 'dashboard') updateDashboardCharts();
+            if(tabId === 'databoard') renderDataTable();
+        }
+
+        // --- 4. 面板与图表更新 ---
+        function updateDashboardStats() {
+            const total = detectionData.length;
+            const countA = detectionData.filter(d => d.level.includes('A')).length;
+            const countB = detectionData.filter(d => d.level.includes('B')).length;
+            const countC = detectionData.filter(d => d.level.includes('C')).length;
+            const avgUI = total > 0 ? (detectionData.reduce((sum, d) => sum + d.ui, 0) / total).toFixed(2) : 0;
+
+            document.getElementById('dash-total').innerText = total;
+            document.getElementById('dash-a').innerText = countA;
+            document.getElementById('dash-b').innerText = countB;
+            document.getElementById('dash-c').innerText = countC;
+            document.getElementById('dash-avg-ui').innerText = avgUI;
+            return { countA, countB, countC };
+        }
+
+        let qualityChartInstance = null, trendChartInstance = null;
+        function updateDashboardCharts() {
+            const stats = updateDashboardStats();
+            
+            // 饼图
+            const ctxQuality = document.getElementById('qualityChart').getContext('2d');
+            if(qualityChartInstance) qualityChartInstance.destroy();
+            qualityChartInstance = new Chart(ctxQuality, {
+                type: 'doughnut',
+                data: {
+                    labels: ['A级 (引流)', 'B级 (盲盒)', 'C级 (拒收)'],
+                    datasets: [{ data: [stats.countA, stats.countB, stats.countC], backgroundColor: ['#00A65A', '#F59E0B', '#EF4444'], borderWidth: 2, borderColor: '#FFFFFF' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'right' } } }
+            });
+
+            // 趋势图 (用最后7个数据模拟趋势)
+            const ctxTrend = document.getElementById('trendChart').getContext('2d');
+            if(trendChartInstance) trendChartInstance.destroy();
+            
+            const recentUIs = detectionData.slice(-10).map(d => parseFloat(d.ui.toFixed(2)));
+            
+            trendChartInstance = new Chart(ctxTrend, {
+                type: 'line',
+                data: {
+                    labels: ['T-9', 'T-8', 'T-7', 'T-6', 'T-5', 'T-4', 'T-3', 'T-2', 'T-1', '最新'],
+                    datasets: [{
+                        label: '样本 UI 指数',
+                        data: recentUIs,
+                        borderColor: '#3B82F6', borderWidth: 2, pointBackgroundColor: '#FFFFFF', pointBorderColor: '#3B82F6', fill: false, tension: 0.3
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 1.0 } }, plugins: { legend: { display: false } } }
+            });
+        }
+
+        function renderDataTable() {
+            const tbody = document.getElementById('data-table-body');
+            tbody.innerHTML = '';
+            [...detectionData].reverse().forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-gray-50';
+                let levelBadge = row.level.includes('A') ? '<span class="bg-green-100 text-green-700 px-2 rounded text-xs font-bold">A级</span>' : 
+                                 (row.level.includes('B') ? '<span class="bg-yellow-100 text-yellow-700 px-2 rounded text-xs font-bold">B级</span>' : 
+                                 '<span class="bg-red-100 text-red-700 px-2 rounded text-xs font-bold">C级</span>');
+                tr.innerHTML = `
+                    <td class="px-6 py-3 font-mono font-medium">${row.id}</td><td class="px-6 py-3 text-gray-500">${row.time}</td>
+                    <td class="px-6 py-3 font-black">${row.ui.toFixed(3)}</td><td class="px-6 py-3">${row.ds.toFixed(2)}</td><td class="px-6 py-3">${row.dc.toFixed(2)}</td>
+                    <td class="px-6 py-3">${levelBadge}</td><td class="px-6 py-3 font-mono font-bold">${row.price > 0 ? '¥'+row.price.toFixed(2) : '拒收'}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            updateDashboardStats();
+        }
+
+        function exportToExcel() {
+            const ws_data = [['样本流水号', '时间', 'UI指数', '形状缺陷(Ds)', '色泽缺陷(Dc)', '评级', '建议定价']];
+            detectionData.forEach(r => ws_data.push([r.id, r.time, r.ui, r.ds, r.dc, r.level.split(' ')[0], r.price]));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ws_data), "检测数据");
+            XLSX.writeFile(wb, "丑果检测样本数据100份.xlsx");
+        }
+
+        // --- 5. 核心逻辑：手动触发算法演示 ---
+        let isProcessing = false;
+        let shapChartInstance = null;
+
+        // 模拟每次点击更换一套苹果图片
+        const appleSets = [
+            // 第一组：好苹果
+            { filter: "grayscale(10%) sepia(10%)", uiBase: 0.1 },
+            // 第二组：有斑点的苹果 (偏向形变和色变)
+            { filter: "grayscale(30%) sepia(50%) hue-rotate(10deg) contrast(1.2)", uiBase: 0.45 },
+            // 第三组：坏苹果
+            { filter: "grayscale(80%) sepia(80%) hue-rotate(45deg) brightness(0.8)", uiBase: 0.75 }
+        ];
+        let currentSetIndex = 0;
+
+        function triggerManualDetection() {
+            if (isProcessing) return;
+            isProcessing = true;
+            const btn = document.getElementById('trigger-btn');
+            
+            // 步骤 0：UI 初始化与准备
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i><span>正在捕获与计算...</span>';
+            btn.classList.replace('bg-brand', 'bg-gray-400');
+            document.getElementById('quad-container').classList.add('scanning');
+            
+            document.getElementById('ds-val').innerText = '提取中...';
+            document.getElementById('dc-val').innerText = '提取中...';
+            document.getElementById('ui-val').innerText = '0.000';
+            document.getElementById('ui-bar').style.width = '0%';
+            document.getElementById('final-price').innerText = '--';
+            document.getElementById('final-price').className = 'text-6xl font-black text-gray-300 font-mono tracking-tighter';
+            
+            document.getElementById('g-low').className = "px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all";
+            document.getElementById('g-high').className = "px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all";
+            document.getElementById('chart-section').classList.add('hidden');
+
+            // 应用当前组的滤镜，模拟拍摄到了不同的苹果
+            const currentSet = appleSets[currentSetIndex];
+            const imgs = document.querySelectorAll('.quad-img');
+            imgs.forEach(img => {
+                img.style.opacity = '0.8';
+                img.style.filter = currentSet.filter;
+            });
+
+            // 模拟算法计算耗时序列
+            setTimeout(() => {
+                // 步骤 1：OpenCV 特征提取完成
+                document.getElementById('quad-container').classList.remove('scanning');
+                imgs.forEach(img => img.style.opacity = '0.4'); // 恢复暗淡
+
+                // 围绕 Base UI 生成随机数据
+                let ui = currentSet.uiBase + (Math.random() * 0.1 - 0.05); 
+                ui = Math.max(0, Math.min(1, ui)); // 限制在 0-1 之间
+                
+                const ds = ui * (Math.random() * 0.4 + 0.3); 
+                const dc = ui - ds;
+
+                document.getElementById('ds-val').innerText = ds.toFixed(2);
+                document.getElementById('dc-val').innerText = Math.max(0, dc).toFixed(2);
+
+                setTimeout(() => {
+                    // 步骤 2：合成 UI
+                    document.getElementById('ui-val').innerText = ui.toFixed(3);
+                    const barColor = ui <= 0.3 ? 'bg-brand' : (ui <= 0.6 ? 'bg-yellow-400' : 'bg-red-500');
+                    const uiBar = document.getElementById('ui-bar');
+                    uiBar.className = `h-3.5 rounded-full transition-all duration-700 shadow-sm ${barColor}`;
+                    uiBar.style.width = `${Math.min(ui * 100, 100)}%`;
+
+                    setTimeout(() => {
+                        // 步骤 3：XGBoost 定价推导
+                        let finalPrice = 0, level = '', sop = '', gClassLow = '', gClassHigh = '';
+
+                        if (ui <= 0.3) {
+                            finalPrice = basePrice * (1 - 0.45 * ui);
+                            level = 'A级 (常规商品)';
+                            sop = '价格轻微补偿，可直接陈列销售。';
+                            gClassLow = "px-4 py-3 w-1/2 text-center bg-brand text-white font-bold text-sm rounded-lg shadow-md scale-105 transition-all";
+                            gClassHigh = "px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all";
+                        } else if (ui <= 0.6) {
+                            finalPrice = basePrice * (1 - 0.85 * ui);
+                            level = 'B级 (盲盒营销品)';
+                            sop = '建议套用盲盒包装，配合反浪费文案上架。';
+                            gClassLow = "px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all";
+                            gClassHigh = "px-4 py-3 w-1/2 text-center bg-yellow-500 text-white font-bold text-sm rounded-lg shadow-md scale-105 transition-all";
+                        } else {
+                            finalPrice = 0;
+                            level = 'C级 (效用阻断)';
+                            sop = '触发阈值拦截，转送深加工产线。';
+                            gClassLow = "px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all";
+                            gClassHigh = "px-4 py-3 w-1/2 text-center bg-gray-50 text-gray-400 font-bold text-sm rounded-lg border border-gray-200 transition-all";
+                        }
+
+                        document.getElementById('g-low').className = gClassLow;
+                        document.getElementById('g-high').className = gClassHigh;
+
+                        const priceEl = document.getElementById('final-price');
+                        if (ui > 0.6) {
+                            priceEl.innerText = "拦截";
+                            priceEl.className = "text-6xl font-black text-red-500 font-mono tracking-tighter";
+                        } else {
+                            priceEl.innerText = finalPrice.toFixed(2);
+                            priceEl.className = `text-7xl font-black font-mono tracking-tighter ${ui <= 0.3 ? 'text-gray-800' : 'text-yellow-600'}`;
+                        }
+
+                        document.getElementById('res-level').innerText = level;
+                        document.getElementById('res-level').className = `text-lg font-black ${ui <= 0.3 ? 'text-brand' : (ui <= 0.6 ? 'text-yellow-600' : 'text-red-600')} pb-2 border-b border-gray-100`;
+                        document.getElementById('res-sop').innerHTML = `<span class="text-gray-800 font-bold mr-1">执行：</span>${sop}`;
+
+                        // 步骤 4：生成散点图验证
+                        document.getElementById('chart-section').classList.remove('hidden');
+                        renderShapChart(ui);
+
+                        // 将该条目压入历史数据
+                        const objId = `APL_${String(detectionData.length + 1).padStart(4, '0')}`;
+                        const now = new Date();
+                        detectionData.push({
+                            id: objId, 
+                            time: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`,
+                            ui: ui, ds: ds, dc: dc, level: level, price: finalPrice
+                        });
+
+                        // 恢复按钮状态
+                        btn.innerHTML = '<i class="fa-solid fa-camera mr-2"></i><span>启动单次视觉捕获与计算</span>';
+                        btn.classList.replace('bg-gray-400', 'bg-brand');
+                        isProcessing = false;
+                        
+                        // 切换下一组测试苹果样式
+                        currentSetIndex = (currentSetIndex + 1) % appleSets.length;
+
+                    }, 800); // UI出结果后停顿0.8s出价格
+                }, 800); // Ds, Dc提取后停顿0.8s算UI
+            }, 1500); // 扫描动画1.5s
+        }
+
+        // 渲染底部的验证图表
+        function renderShapChart(targetUI) {
+            const ctxShap = document.getElementById('shapChart').getContext('2d');
+            if(shapChartInstance) shapChartInstance.destroy();
+
+            // 生成背景灰色散点代表历史数据
+            const bgData = [];
+            for(let i=0; i<100; i++) {
+                let x = Math.random();
+                let y = x <= 0.3 ? 1.0 - (x * 1.5) : (x <= 0.6 ? 0.55 - ((x-0.3) * 4) : -0.65 - ((x-0.6) * 1)); 
+                y += (Math.random() * 0.4 - 0.2);
+                bgData.push({x: x, y: y});
+            }
+
+            // 当前点
+            let targetY = targetUI <= 0.3 ? 1.0 - (targetUI * 1.5) : (targetUI <= 0.6 ? 0.55 - ((targetUI-0.3) * 4) : -0.65 - ((targetUI-0.6) * 1));
+            const pointData = [{x: targetUI, y: targetY}];
+
+            shapChartInstance = new Chart(ctxShap, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        { label: '历史拟合数据', data: bgData, backgroundColor: '#E2E8F0', pointRadius: 3 },
+                        { label: '本次捕获样本', data: pointData, backgroundColor: '#EF4444', borderColor: '#FFFFFF', borderWidth: 2, pointRadius: 8, pointHoverRadius: 10 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 1000 },
+                    scales: { x: { min: 0, max: 1.0, title: { display: true, text: '丑陋指数 (UI)' } }, y: { min: -1.5, max: 1.5, title: { display: true, text: '效用惩罚' } } },
+                    plugins: { legend: { position: 'top' } }
+                },
+                plugins: [{
+                    id: 'thresholdLines',
+                    beforeDraw: (chart) => {
+                        const ctx = chart.ctx;
+                        const xAxis = chart.scales.x;
+                        const yAxis = chart.scales.y;
+                        const drawLine = (xValue, color, label) => {
+                            const x = xAxis.getPixelForValue(xValue);
+                            ctx.save(); ctx.beginPath(); ctx.moveTo(x, yAxis.top); ctx.lineTo(x, yAxis.bottom);
+                            ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.setLineDash([5, 5]); ctx.stroke();
+                            ctx.fillStyle = color; ctx.font = 'bold 12px sans-serif'; ctx.fillText(label, x + 5, yAxis.top + 15); ctx.restore();
+                        };
+                        drawLine(0.3, '#F59E0B', 'τ1=0.3');
+                        drawLine(0.6, '#EF4444', 'τ2=0.6');
+                    }
+                }]
+            });
+        }
+
+        // --- 初始化执行 ---
+        window.onload = () => {
+            Chart.defaults.color = '#64748B';
+            generateInitialData(); // 预埋 100 份数据
+            // 默认显示模型演示页
+            switchTab('model'); 
+        };
+    </script>
+</body>
+</html>
